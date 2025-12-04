@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Rate It — Simple Rating Website</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--glass:rgba(255,255,255,0.04)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,Ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;background:linear-gradient(180deg,#071028 0%,#061526 100%);color:#e6eef6;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
+    .wrap{width:100%;max-width:920px}
+    header{display:flex;gap:12px;align-items:center;margin-bottom:18px}
+    h1{margin:0;font-size:20px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.04);padding:18px;border-radius:12px;box-shadow:0 6px 20px rgba(2,6,23,0.6)}
+    .row{display:flex;gap:12px;align-items:center}
+    input[type="text"]{flex:1;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .btn{background:var(--accent);color:#022;padding:8px 12px;border-radius:10px;border:none;cursor:pointer;font-weight:600}
+    .muted{color:var(--muted);font-size:13px}
+    .controls{display:flex;gap:10px;margin-top:12px}
+    .question{font-size:18px;margin:12px 0}
+    .stars{display:inline-flex;gap:6px}
+    .star{width:42px;height:42px;border-radius:8px;display:inline-grid;place-items:center;background:var(--glass);cursor:pointer;font-size:20px;border:1px solid rgba(255,255,255,0.03)}
+    .star.selected{background:linear-gradient(90deg,#06b6d4,#60a5fa);color:#012}
+    .small{font-size:14px}
+    .results{margin-top:14px;display:flex;gap:12px;flex-wrap:wrap}
+    .pill{background:rgba(255,255,255,0.03);padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.02)}
+    .yesno{display:flex;gap:8px}
+    .yes,.no{padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);cursor:pointer;background:transparent}
+    footer{margin-top:16px;color:var(--muted);font-size:13px}
+    @media(max-width:600px){.star{width:36px;height:36px;font-size:18px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div style="width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#60a5fa,#06b6d4);display:grid;place-items:center;font-weight:700;color:#022">RI</div>
+      <div>
+        <h1>Rate It — quick rating page</h1>
+        <div class="muted">Create a question, collect star ratings or a yes/no vote. Data stored locally.</div>
+      </div>
+    </header>
+
+    <section class="card" id="editor">
+      <div class="row">
+        <input id="questionInput" type="text" placeholder="Type your question here (e.g. Should Kong Liang marry Shan Shyen?)" value="Should Kong Liang marry Shan Shyen?">
+        <button class="btn" id="saveBtn">Save question</button>
+        <button class="btn" id="resetBtn" style="background:#ef4444">Reset data</button>
+      </div>
+
+      <div class="question small" id="questionPreview">Should Kong Liang marry Shan Shyen?</div>
+
+      <div class="row" style="align-items:flex-start;gap:20px">
+        <div>
+          <div class="small muted">Star rating</div>
+          <div class="stars" id="stars">
+            <div class="star" data-value="1">★</div>
+            <div class="star" data-value="2">★</div>
+            <div class="star" data-value="3">★</div>
+            <div class="star" data-value="4">★</div>
+            <div class="star" data-value="5">★</div>
+          </div>
+          <div class="controls">
+            <button id="submitRating" class="btn">Submit rating</button>
+            <div class="muted small" id="avgLabel">Average: — (0 votes)</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="small muted">Yes / No poll</div>
+          <div class="yesno" style="margin-top:6px">
+            <button class="yes" id="yesBtn">Yes</button>
+            <button class="no" id="noBtn">No</button>
+          </div>
+          <div style="margin-top:8px" class="muted small" id="yesnoLabel">Yes: 0 &nbsp;|&nbsp; No: 0</div>
+        </div>
+      </div>
+
+      <div class="results" id="details">
+        <div class="pill" id="recent">Most recent rating: —</div>
+        <div class="pill" id="breakdown">Breakdown: —</div>
+        <div class="pill" id="lastSaved">Last saved: —</div>
+      </div>
+
+      <footer>
+        This page saves results to your browser (localStorage). To share, upload this file to GitHub Pages or any static host.
+      </footer>
+    </section>
+  </div>
+
+  <script>
+    // Data model stored in localStorage under key 'rateit_data'
+    const KEY = 'rateit_data_v1';
+    const defaultQuestion = document.getElementById('questionInput').value;
+
+    function load(){
+      const raw = localStorage.getItem(KEY);
+      if(!raw) return {question: defaultQuestion, ratings: [], yes:0, no:0, updated: null};
+      try{ return JSON.parse(raw);}catch(e){return {question: defaultQuestion, ratings: [], yes:0, no:0, updated: null}}
+    }
+    function save(state){ state.updated = new Date().toISOString(); localStorage.setItem(KEY, JSON.stringify(state)); render(state); }
+    function reset(){ if(confirm('Reset all saved rating data?')){ localStorage.removeItem(KEY); state = load(); render(state); }}
+
+    let state = load();
+
+    // UI refs
+    const questionInput = document.getElementById('questionInput');
+    const questionPreview = document.getElementById('questionPreview');
+    const saveBtn = document.getElementById('saveBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const stars = document.getElementById('stars');
+    const starEls = Array.from(document.querySelectorAll('.star'));
+    const submitRating = document.getElementById('submitRating');
+    const avgLabel = document.getElementById('avgLabel');
+    const yesBtn = document.getElementById('yesBtn');
+    const noBtn = document.getElementById('noBtn');
+    const yesnoLabel = document.getElementById('yesnoLabel');
+    const recent = document.getElementById('recent');
+    const breakdown = document.getElementById('breakdown');
+    const lastSaved = document.getElementById('lastSaved');
+
+    // star selection logic
+    let selected = 5;
+    function highlight(n){ starEls.forEach(s=>{ s.classList.toggle('selected', parseInt(s.dataset.value) <= n); }); }
+    starEls.forEach(s=>{
+      s.addEventListener('click', ()=>{ selected = parseInt(s.dataset.value); highlight(selected); });
+      s.addEventListener('mouseover', ()=>{ highlight(parseInt(s.dataset.value)); });
+      s.addEventListener('mouseout', ()=>{ highlight(selected); });
+    });
+    highlight(selected);
+
+    submitRating.addEventListener('click', ()=>{
+      state.ratings.push({value:selected, at:new Date().toISOString()});
+      save(state);
+    });
+
+    yesBtn.addEventListener('click', ()=>{ state.yes = (state.yes||0)+1; save(state); });
+    noBtn.addEventListener('click', ()=>{ state.no = (state.no||0)+1; save(state); });
+
+    saveBtn.addEventListener('click', ()=>{ state.question = questionInput.value.trim()||defaultQuestion; save(state); });
+    resetBtn.addEventListener('click', reset);
+
+    function fmtDate(iso){ if(!iso) return '—'; const d = new Date(iso); return d.toLocaleString(); }
+
+    function render(s){
+      questionPreview.textContent = s.question || defaultQuestion;
+      // average
+      const votes = s.ratings || [];
+      const count = votes.length;
+      const avg = count ? (votes.reduce((a,b)=>a+b.value,0)/count).toFixed(2) : '—';
+      avgLabel.textContent = `Average: ${avg} (${count} vote${count===1?'':'s'})`;
+      // recent
+      recent.textContent = `Most recent rating: ${count?votes[votes.length-1].value+' ('+fmtDate(votes[votes.length-1].at)+')':'—'}`;
+      // breakdown
+      const breakdownCounts = [0,0,0,0,0];
+      votes.forEach(r=>{ breakdownCounts[r.value-1]++; });
+      breakdown.textContent = `Breakdown: ${breakdownCounts.map((c,i)=>`${i+1}★:${c}`).join(' | ')}`;
+      // yesno
+      yesnoLabel.textContent = `Yes: ${s.yes||0}  |  No: ${s.no||0}`;
+      lastSaved.textContent = `Last saved: ${fmtDate(s.updated)}`;
+    }
+
+    // first render
+    render(state);
+
+    // Auto-save question on change after short pause
+    let saveTimer = null;
+    questionInput.addEventListener('input', ()=>{
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(()=>{ state.question = questionInput.value.trim()||defaultQuestion; save(state); }, 900);
+    });
+
+    // keyboard shortcuts: 1-5 to select star, y for yes, n for no, r to reset
+    window.addEventListener('keydown', (e)=>{
+      if(e.key>='1' && e.key<='5'){ selected = parseInt(e.key); highlight(selected); }
+      if(e.key.toLowerCase()==='y'){ state.yes=(state.yes||0)+1; save(state); }
+      if(e.key.toLowerCase()==='n'){ state.no=(state.no||0)+1; save(state); }
+      if(e.key.toLowerCase()==='r'){ if(confirm('Reset all saved rating data?')){ localStorage.removeItem(KEY); state = load(); render(state);} }
+    });
+
+    // share helper: create a simple export of the JSON data for backup
+    window.addEventListener('contextmenu', (e)=>{
+      // nothing
+    });
+  </script>
+</body>
+</html>
